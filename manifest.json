@@ -1,0 +1,18 @@
+{
+  "name": "Sub-Zero Bunker: Survival Protocol",
+  "short_name": "Bunker Survival",
+  "description": "Unterirdisches Bunker-Survival- und Raetselspiel",
+  "start_url": "./index.html",
+  "display": "fullscreen",
+  "orientation": "landscape",
+  "background_color": "#07080a",
+  "theme_color": "#07080a",
+  "icons": [
+    {
+      "src": "icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}
