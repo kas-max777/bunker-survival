@@ -1,0 +1,659 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<meta name="theme-color" content="#07080a">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" type="image/png" href="icon-512.png">
+<title>SUB-ZERO BUNKER // Survival Protocol</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; -webkit-user-select: none; }
+  body {
+    background: #07080a;
+    color: #d0d5dd;
+    font-family: 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+    overflow: hidden;
+    touch-action: none;
+    display: flex;
+    flex-direction: column;
+    height: 100vh;
+    width: 100vw;
+  }
+  #game-container {
+    position: relative;
+    flex: 1;
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+  }
+  canvas {
+    display: block;
+    width: 100%;
+    height: 100%;
+  }
+  #hud {
+    position: absolute;
+    top: 10px;
+    left: 10px;
+    right: 10px;
+    display: flex;
+    justify-content: space-between;
+    pointer-events: none;
+    gap: 8px;
+    flex-wrap: wrap;
+    z-index: 10;
+  }
+  .hud-panel {
+    background: rgba(12, 15, 20, 0.85);
+    border: 1px solid #2c3540;
+    border-radius: 6px;
+    padding: 6px 12px;
+    font-size: 13px;
+    display: flex;
+    gap: 12px;
+    align-items: center;
+    box-shadow: 0 4px 12px rgba(0,0,0,0.6);
+  }
+  .stat { display: flex; align-items: center; gap: 4px; font-weight: 600; }
+  .bar-wrap { width: 65px; height: 8px; background: #1e242b; border-radius: 4px; overflow: hidden; }
+  .bar-fill { height: 100%; transition: width 0.2s; }
+  #o2-bar { background: #38bdf8; }
+  #bat-bar { background: #eab308; }
+  #msg-box {
+    position: absolute;
+    top: 56px;
+    left: 50%;
+    transform: translateX(-50%);
+    background: rgba(15, 20, 25, 0.92);
+    border: 1px solid #475569;
+    padding: 8px 16px;
+    border-radius: 6px;
+    font-size: 14px;
+    color: #f8fafc;
+    text-align: center;
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity 0.3s;
+    z-index: 15;
+    max-width: 90%;
+  }
+  #touch-controls {
+    position: absolute;
+    bottom: 16px;
+    left: 16px;
+    right: 16px;
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-end;
+    pointer-events: none;
+    z-index: 20;
+  }
+  .control-group {
+    display: flex;
+    gap: 12px;
+    pointer-events: auto;
+  }
+  .btn {
+    width: 62px;
+    height: 62px;
+    border-radius: 50%;
+    background: rgba(30, 38, 48, 0.65);
+    border: 2px solid rgba(148, 163, 184, 0.4);
+    color: #e2e8f0;
+    font-size: 20px;
+    font-weight: bold;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    backdrop-filter: blur(4px);
+  }
+  .btn:active, .btn.active {
+    background: rgba(56, 189, 248, 0.35);
+    border-color: #38bdf8;
+    transform: scale(0.94);
+  }
+  .btn-small {
+    width: 50px;
+    height: 50px;
+    font-size: 15px;
+  }
+  .modal {
+    position: absolute;
+    inset: 0;
+    background: rgba(5, 7, 10, 0.88);
+    display: none;
+    align-items: center;
+    justify-content: center;
+    z-index: 30;
+    padding: 16px;
+  }
+  .modal-content {
+    background: #11161d;
+    border: 1px solid #334155;
+    border-radius: 10px;
+    padding: 20px;
+    max-width: 460px;
+    width: 100%;
+    box-shadow: 0 10px 30px rgba(0,0,0,0.8);
+  }
+  .modal h2 { font-size: 18px; margin-bottom: 10px; color: #f1f5f9; border-bottom: 1px solid #1e293b; padding-bottom: 8px; }
+  .modal p { font-size: 14px; color: #94a3b8; margin-bottom: 14px; line-height: 1.4; }
+  .upgrade-item {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    background: #19212c;
+    padding: 10px;
+    border-radius: 6px;
+    margin-bottom: 8px;
+    border: 1px solid #283342;
+  }
+  .action-btn {
+    background: #0284c7;
+    color: white;
+    border: none;
+    padding: 8px 14px;
+    border-radius: 5px;
+    font-weight: 600;
+    font-size: 13px;
+    cursor: pointer;
+  }
+  .action-btn:disabled { background: #334155; color: #64748b; cursor: not-allowed; }
+  .close-btn { background: #475569; margin-top: 8px; width: 100%; }
+  .keypad-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 12px 0; }
+  .key-btn { background: #1e293b; border: 1px solid #334155; color: #f8fafc; padding: 14px; font-size: 18px; border-radius: 6px; }
+</style>
+</head>
+<body>
+
+<div id="game-container">
+  <canvas id="gameCanvas"></canvas>
+
+  <div id="hud">
+    <div class="hud-panel">
+      <div class="stat">O₂ <div class="bar-wrap"><div id="o2-bar" class="bar-fill" style="width:100%"></div></div></div>
+      <div class="stat">🔋 <div class="bar-wrap"><div id="bat-bar" class="bar-fill" style="width:100%"></div></div></div>
+    </div>
+    <div class="hud-panel">
+      <div class="stat">⚙️ <span id="res-scrap">0</span></div>
+      <div class="stat">🥫 <span id="res-food">0</span></div>
+      <div class="stat">🔌 <span id="res-fuse">0</span></div>
+      <button id="audio-btn" class="action-btn" style="padding:4px 8px; pointer-events:auto;">🔇 Ton</button>
+    </div>
+  </div>
+
+  <div id="msg-box"></div>
+
+  <div id="touch-controls">
+    <div class="control-group">
+      <div class="btn" id="btn-left">◀</div>
+      <div class="btn" id="btn-right">▶</div>
+    </div>
+    <div class="control-group" style="align-items: center;">
+      <div class="btn btn-small" id="btn-light">🔦</div>
+      <div class="btn btn-small" id="btn-act">✋</div>
+      <div class="btn" id="btn-jump">▲</div>
+    </div>
+  </div>
+
+  <div id="base-modal" class="modal">
+    <div class="modal-content">
+      <h2>🛠️ Bunker-Kontrollterminal (Sektor 01)</h2>
+      <p>Investiere gesammelte Ressourcen aus den Schächten, um deine Überlebenschancen zu verbessern.</p>
+      <div class="upgrade-item">
+        <div>
+          <strong>O₂-Filter-System (Lvl <span id="lvl-o2">1</span>)</strong><br>
+          <small style="color:#94a3b8;">Reduziert Sauerstoffverbrauch im Tunnel</small>
+        </div>
+        <button class="action-btn" id="upg-o2">3 ⚙️ / 1 🥫</button>
+      </div>
+      <div class="upgrade-item">
+        <div>
+          <strong>Hochleistungs-Akku (Lvl <span id="lvl-bat">1</span>)</strong><br>
+          <small style="color:#94a3b8;">Verlängert Laufzeit der Taschenlampe</small>
+        </div>
+        <button class="action-btn" id="upg-bat">3 ⚙️ / 1 🔌</button>
+      </div>
+      <div class="upgrade-item">
+        <div>
+          <strong>Vorräte auffüllen</strong><br>
+          <small style="color:#94a3b8;">Füllt O₂ & Batterie vollständig auf</small>
+        </div>
+        <button class="action-btn" id="refill-btn">1 🥫</button>
+      </div>
+      <button class="action-btn close-btn" onclick="closeModals()">Schliessen</button>
+    </div>
+  </div>
+
+  <div id="puzzle-modal" class="modal">
+    <div class="modal-content">
+      <h2>🚇 Verriegeltes Metro-Schott (Sektor 02)</h2>
+      <p>Notiz an der Wand: <em>„Der Code entspricht der Anzahl der roten Warnlampen im Schacht (4), der Tunnel-Linie (7) und der tiefsten Ebene (2).“</em></p>
+      <div id="code-display" style="background:#090d12; padding:10px; text-align:center; font-size:22px; letter-spacing:8px; border-radius:6px; border:1px solid #334155;">---</div>
+      <div class="keypad-grid" id="keypad"></div>
+      <button class="action-btn close-btn" onclick="closeModals()">Abbrechen</button>
+    </div>
+  </div>
+</div>
+
+<script>
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('./sw.js').catch(() => {});
+  });
+}
+
+const canvas = document.getElementById('gameCanvas');
+const ctx = canvas.getContext('2d');
+
+function resize() {
+  canvas.width = window.innerWidth;
+  canvas.height = window.innerHeight;
+}
+window.addEventListener('resize', resize);
+resize();
+
+let audioCtx = null;
+let audioEnabled = false;
+function initAudio() {
+  if (audioCtx) return;
+  audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+  const osc1 = audioCtx.createOscillator();
+  const osc2 = audioCtx.createOscillator();
+  const filter = audioCtx.createBiquadFilter();
+  const gain = audioCtx.createGain();
+  osc1.type = 'sawtooth';
+  osc2.type = 'triangle';
+  osc1.frequency.value = 42;
+  osc2.frequency.value = 63.5;
+  filter.type = 'lowpass';
+  filter.frequency.value = 140;
+  gain.gain.value = 0.08;
+  osc1.connect(filter);
+  osc2.connect(filter);
+  filter.connect(gain);
+  gain.connect(audioCtx.destination);
+  osc1.start();
+  osc2.start();
+  audioEnabled = true;
+  document.getElementById('audio-btn').textContent = '🔊 Ton';
+}
+
+function playBeep(freq, duration, type = 'sine') {
+  if (!audioEnabled || !audioCtx) return;
+  const osc = audioCtx.createOscillator();
+  const gain = audioCtx.createGain();
+  osc.type = type;
+  osc.frequency.value = freq;
+  gain.gain.setValueAtTime(0.08, audioCtx.currentTime);
+  gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + duration);
+  osc.connect(gain);
+  gain.connect(audioCtx.destination);
+  osc.start();
+  osc.stop(audioCtx.currentTime + duration);
+}
+
+document.getElementById('audio-btn').addEventListener('click', () => {
+  if (!audioCtx) initAudio();
+  else if (audioCtx.state === 'suspended') { audioCtx.resume(); audioEnabled = true; document.getElementById('audio-btn').textContent = '🔊 Ton'; }
+  else { audioCtx.suspend(); audioEnabled = false; document.getElementById('audio-btn').textContent = '🔇 Ton'; }
+});
+
+const state = {
+  o2: 100,
+  battery: 100,
+  scrap: 1,
+  food: 1,
+  fuse: 0,
+  o2Level: 1,
+  batLevel: 1,
+  flashlight: true,
+  metroUnlocked: false,
+  generatorFixed: false,
+  codeInput: ''
+};
+
+const player = {
+  x: 120, y: 300, w: 26, h: 52,
+  vx: 0, vy: 0,
+  speed: 3.4,
+  jumpPower: -10.5,
+  grounded: false,
+  facing: 1
+};
+
+const platforms = [
+  { x: 0, y: 420, w: 2600, h: 120, type: 'concrete' },
+  { x: 0, y: 0, w: 2600, h: 60, type: 'concrete' },
+  { x: 0, y: 0, w: 40, h: 540, type: 'concrete' },
+  { x: 2560, y: 0, w: 40, h: 540, type: 'concrete' },
+  { x: 260, y: 330, w: 160, h: 18, type: 'metal' },
+  { x: 480, y: 250, w: 180, h: 18, type: 'metal' },
+  { x: 740, y: 320, w: 150, h: 18, type: 'metal' },
+  { x: 1180, y: 60, w: 35, h: 240, type: 'concrete' },
+  { x: 1350, y: 340, w: 220, h: 20, type: 'metro' },
+  { x: 1640, y: 260, w: 200, h: 20, type: 'metro' },
+  { x: 1920, y: 330, w: 240, h: 20, type: 'metro' }
+];
+
+const interactables = [
+  { id: 'terminal', x: 110, y: 365, w: 42, h: 55, label: 'Bunker-Terminal [✋]' },
+  { id: 'generator', x: 540, y: 205, w: 44, h: 45, label: 'Notstrom-Generator (1 🔌 nötig) [✋]' },
+  { id: 'metro_door', x: 1180, y: 300, w: 35, h: 120, label: 'Metro-Schott (Code: 472) [✋]' }
+];
+
+const loot = [
+  { x: 320, y: 300, type: 'scrap', collected: false },
+  { x: 560, y: 390, type: 'food', collected: false },
+  { x: 800, y: 290, type: 'fuse', collected: false },
+  { x: 1020, y: 390, type: 'scrap', collected: false },
+  { x: 1440, y: 310, type: 'scrap', collected: false },
+  { x: 1720, y: 230, type: 'food', collected: false },
+  { x: 2020, y: 300, type: 'scrap', collected: false },
+  { x: 2350, y: 390, type: 'food', collected: false },
+  { x: 2420, y: 390, type: 'fuse', collected: false }
+];
+
+const keys = { left: false, right: false };
+
+function bindTouch(id, downFn, upFn) {
+  const el = document.getElementById(id);
+  el.addEventListener('touchstart', (e) => { e.preventDefault(); initAudio(); el.classList.add('active'); downFn(); });
+  el.addEventListener('touchend', (e) => { e.preventDefault(); el.classList.remove('active'); if (upFn) upFn(); });
+  el.addEventListener('mousedown', () => { initAudio(); el.classList.add('active'); downFn(); });
+  el.addEventListener('mouseup', () => { el.classList.remove('active'); if (upFn) upFn(); });
+}
+
+bindTouch('btn-left', () => { keys.left = true; player.facing = -1; }, () => { keys.left = false; });
+bindTouch('btn-right', () => { keys.right = true; player.facing = 1; }, () => { keys.right = false; });
+bindTouch('btn-jump', () => { if (player.grounded) { player.vy = player.jumpPower; player.grounded = false; playBeep(140, 0.12); } });
+bindTouch('btn-light', () => { state.flashlight = !state.flashlight; playBeep(420, 0.06); showMessage(state.flashlight ? 'Taschenlampe AN' : 'Taschenlampe AUS'); });
+bindTouch('btn-act', () => handleInteract());
+
+window.addEventListener('keydown', (e) => {
+  if (e.key === 'ArrowLeft' || e.key === 'a') { keys.left = true; player.facing = -1; }
+  if (e.key === 'ArrowRight' || e.key === 'd') { keys.right = true; player.facing = 1; }
+  if ((e.key === 'ArrowUp' || e.key === 'w' || e.key === ' ') && player.grounded) { player.vy = player.jumpPower; player.grounded = false; }
+  if (e.key === 'f') { state.flashlight = !state.flashlight; }
+  if (e.key === 'e') { handleInteract(); }
+});
+window.addEventListener('keyup', (e) => {
+  if (e.key === 'ArrowLeft' || e.key === 'a') keys.left = false;
+  if (e.key === 'ArrowRight' || e.key === 'd') keys.right = false;
+});
+
+function showMessage(text) {
+  const box = document.getElementById('msg-box');
+  box.textContent = text;
+  box.style.opacity = 1;
+  clearTimeout(box.timer);
+  box.timer = setTimeout(() => { box.style.opacity = 0; }, 2800);
+}
+
+function handleInteract() {
+  for (const obj of interactables) {
+    if (Math.abs((player.x + player.w/2) - (obj.x + obj.w/2)) < 65 && Math.abs(player.y - obj.y) < 80) {
+      if (obj.id === 'terminal') {
+        updateModalUI();
+        document.getElementById('base-modal').style.display = 'flex';
+      } else if (obj.id === 'generator') {
+        if (state.generatorFixed) {
+          showMessage('Generator läuft bereits und beleuchtet den Schacht.');
+        } else if (state.fuse > 0) {
+          state.fuse--;
+          state.generatorFixed = true;
+          playBeep(260, 0.3);
+          showMessage('Notstrom aktiviert! Tunnelbeleuchtung teilweise wiederhergestellt.');
+        } else {
+          showMessage('Benötigt 1x Sicherung (🔌) zur Reparatur.');
+        }
+      } else if (obj.id === 'metro_door') {
+        if (state.metroUnlocked) {
+          showMessage('Das Metro-Schott ist bereits entriegelt.');
+        } else {
+          state.codeInput = '';
+          document.getElementById('code-display').textContent = '---';
+          document.getElementById('puzzle-modal').style.display = 'flex';
+        }
+      }
+    }
+  }
+}
+
+function closeModals() {
+  document.getElementById('base-modal').style.display = 'none';
+  document.getElementById('puzzle-modal').style.display = 'none';
+}
+
+function updateModalUI() {
+  document.getElementById('lvl-o2').textContent = state.o2Level;
+  document.getElementById('lvl-bat').textContent = state.batLevel;
+  document.getElementById('upg-o2').disabled = !(state.scrap >= 3 && state.food >= 1);
+  document.getElementById('upg-bat').disabled = !(state.scrap >= 3 && state.fuse >= 1);
+  document.getElementById('refill-btn').disabled = !(state.food >= 1);
+}
+
+document.getElementById('upg-o2').addEventListener('click', () => {
+  if (state.scrap >= 3 && state.food >= 1) {
+    state.scrap -= 3; state.food -= 1; state.o2Level++;
+    playBeep(520, 0.2); updateModalUI(); showMessage('O₂-Filter verbessert!');
+  }
+});
+document.getElementById('upg-bat').addEventListener('click', () => {
+  if (state.scrap >= 3 && state.fuse >= 1) {
+    state.scrap -= 3; state.fuse -= 1; state.batLevel++;
+    playBeep(520, 0.2); updateModalUI(); showMessage('Akku-Kapazität erweitert!');
+  }
+});
+document.getElementById('refill-btn').addEventListener('click', () => {
+  if (state.food >= 1) {
+    state.food -= 1; state.o2 = 100; state.battery = 100;
+    playBeep(440, 0.2); updateModalUI(); showMessage('Sauerstoff und Batterie aufgefüllt.');
+  }
+});
+
+const keypad = document.getElementById('keypad');
+['1','2','3','4','5','6','7','8','9','C','0','OK'].forEach(key => {
+  const btn = document.createElement('button');
+  btn.className = 'key-btn';
+  btn.textContent = key;
+  btn.addEventListener('click', () => {
+    playBeep(320, 0.05);
+    if (key === 'C') state.codeInput = '';
+    else if (key === 'OK') {
+      if (state.codeInput === '472') {
+        state.metroUnlocked = true;
+        closeModals();
+        playBeep(600, 0.35);
+        showMessage('ZUGANG GEWÄHRT: Verlassene Metrotunnel geöffnet!');
+      } else {
+        state.codeInput = '';
+        playBeep(110, 0.25, 'sawtooth');
+        showMessage('Falscher Code! Hinweis beachten.');
+      }
+    } else if (state.codeInput.length < 3) {
+      state.codeInput += key;
+    }
+    document.getElementById('code-display').textContent = state.codeInput.padEnd(3, '-');
+  });
+  keypad.appendChild(btn);
+});
+
+function update() {
+  if (keys.left) player.vx = -player.speed;
+  else if (keys.right) player.vx = player.speed;
+  else player.vx *= 0.75;
+
+  player.vy += 0.52;
+  player.x += player.vx;
+  checkCollisions(true);
+
+  player.y += player.vy;
+  player.grounded = false;
+  checkCollisions(false);
+
+  if (player.x > 260) {
+    state.o2 = Math.max(0, state.o2 - (0.015 / state.o2Level));
+  } else {
+    state.o2 = Math.min(100, state.o2 + 0.15);
+  }
+  if (state.flashlight) {
+    state.battery = Math.max(0, state.battery - (0.022 / state.batLevel));
+    if (state.battery <= 0) state.flashlight = false;
+  }
+
+  if (state.o2 <= 0) {
+    showMessage('Sauerstoffmangel! Notfall-Rückzug zum Bunker...');
+    player.x = 120; player.y = 300; state.o2 = 60;
+  }
+
+  for (const item of loot) {
+    if (!item.collected && Math.abs(player.x - item.x) < 32 && Math.abs(player.y - item.y) < 48) {
+      item.collected = true;
+      state[item.type]++;
+      playBeep(480, 0.1);
+      const names = { scrap: 'Metallschrott ⚙️', food: 'Konserve 🥫', fuse: 'Sicherung 🔌' };
+      showMessage(`Gefunden: ${names[item.type]}`);
+    }
+  }
+
+  document.getElementById('o2-bar').style.width = state.o2 + '%';
+  document.getElementById('bat-bar').style.width = state.battery + '%';
+  document.getElementById('res-scrap').textContent = state.scrap;
+  document.getElementById('res-food').textContent = state.food;
+  document.getElementById('res-fuse').textContent = state.fuse;
+}
+
+function checkCollisions(horizontal) {
+  const allSolids = [...platforms];
+  if (!state.metroUnlocked) {
+    allSolids.push({ x: 1180, y: 300, w: 35, h: 120 });
+  }
+  for (const p of allSolids) {
+    if (player.x < p.x + p.w && player.x + player.w > p.x &&
+        player.y < p.y + p.h && player.y + player.h > p.y) {
+      if (horizontal) {
+        if (player.vx > 0) player.x = p.x - player.w;
+        else if (player.vx < 0) player.x = p.x + p.w;
+      } else {
+        if (player.vy > 0) { player.y = p.y - player.h; player.vy = 0; player.grounded = true; }
+        else if (player.vy < 0) { player.y = p.y + p.h; player.vy = 0; }
+      }
+    }
+  }
+}
+
+function draw() {
+  ctx.fillStyle = '#090b0e';
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+  const camX = Math.max(0, Math.min(2600 - canvas.width, player.x - canvas.width * 0.35));
+  const camY = Math.max(0, Math.min(540 - canvas.height, player.y - canvas.height * 0.55));
+
+  ctx.save();
+  ctx.translate(-camX, -camY);
+
+  for (let x = 80; x < 2500; x += 220) {
+    ctx.fillStyle = x > 1200 ? '#11161d' : '#14181f';
+    ctx.fillRect(x, 60, 28, 360);
+    if (x < 1000) {
+      ctx.fillStyle = '#dc2626';
+      ctx.fillRect(x + 10, 95, 8, 8);
+    }
+  }
+
+  ctx.fillStyle = '#1e293b';
+  ctx.fillRect(1420, 120, 180, 44);
+  ctx.fillStyle = '#94a3b8';
+  ctx.font = 'bold 16px sans-serif';
+  ctx.fillText('METRO LINIE 7 // SEKTOR 2', 1432, 148);
+
+  for (const p of platforms) {
+    ctx.fillStyle = p.type === 'concrete' ? '#262d36' : (p.type === 'metro' ? '#2c3540' : '#3b4452');
+    ctx.fillRect(p.x, p.y, p.w, p.h);
+    ctx.strokeStyle = '#11151c';
+    ctx.strokeRect(p.x, p.y, p.w, p.h);
+  }
+
+  for (const obj of interactables) {
+    if (obj.id === 'metro_door' && state.metroUnlocked) continue;
+    ctx.fillStyle = obj.id === 'terminal' ? '#0284c7' : (obj.id === 'generator' ? (state.generatorFixed ? '#16a34a' : '#ca8a04') : '#7f1d1d');
+    ctx.fillRect(obj.x, obj.y, obj.w, obj.h);
+    if (Math.abs((player.x + player.w/2) - (obj.x + obj.w/2)) < 75) {
+      ctx.fillStyle = '#f8fafc';
+      ctx.font = '12px sans-serif';
+      ctx.fillText(obj.label, obj.x - 30, obj.y - 10);
+    }
+  }
+
+  for (const item of loot) {
+    if (item.collected) continue;
+    ctx.fillStyle = item.type === 'scrap' ? '#94a3b8' : (item.type === 'food' ? '#f97316' : '#eab308');
+    ctx.beginPath();
+    ctx.arc(item.x + 8, item.y + 8, 7, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  ctx.fillStyle = '#475569';
+  ctx.fillRect(player.x + 4, player.y + 14, 18, 24);
+  ctx.fillStyle = '#1e293b';
+  ctx.fillRect(player.x + 5, player.y + 38, 6, 14);
+  ctx.fillRect(player.x + 15, player.y + 38, 6, 14);
+  ctx.fillStyle = '#64748b';
+  ctx.beginPath();
+  ctx.arc(player.x + 13, player.y + 9, 8, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#38bdf8';
+  ctx.fillRect(player.facing === 1 ? player.x + 14 : player.x + 6, player.y + 6, 6, 5);
+
+  ctx.restore();
+
+  const screenPX = player.x - camX + player.w / 2;
+  const screenPY = player.y - camY + 16;
+
+  const darkCanvas = document.createElement('canvas');
+  darkCanvas.width = canvas.width;
+  darkCanvas.height = canvas.height;
+  const dCtx = darkCanvas.getContext('2d');
+
+  dCtx.fillStyle = state.generatorFixed ? 'rgba(5, 8, 12, 0.72)' : 'rgba(4, 6, 9, 0.91)';
+  dCtx.fillRect(0, 0, canvas.width, canvas.height);
+
+  dCtx.globalCompositeOperation = 'destination-out';
+  const ambGrad = dCtx.createRadialGradient(screenPX, screenPY, 10, screenPX, screenPY, 95);
+  ambGrad.addColorStop(0, 'rgba(0,0,0,0.85)');
+  ambGrad.addColorStop(1, 'rgba(0,0,0,0)');
+  dCtx.fillStyle = ambGrad;
+  dCtx.beginPath();
+  dCtx.arc(screenPX, screenPY, 95, 0, Math.PI * 2);
+  dCtx.fill();
+
+  if (state.flashlight && state.battery > 0) {
+    const dir = player.facing;
+    const coneLen = 340;
+    const coneGrad = dCtx.createRadialGradient(screenPX, screenPY, 10, screenPX + dir * 160, screenPY, coneLen);
+    coneGrad.addColorStop(0, 'rgba(0,0,0,1)');
+    coneGrad.addColorStop(1, 'rgba(0,0,0,0)');
+    dCtx.fillStyle = coneGrad;
+    dCtx.beginPath();
+    dCtx.moveTo(screenPX, screenPY);
+    dCtx.lineTo(screenPX + dir * coneLen, screenPY - 130);
+    dCtx.lineTo(screenPX + dir * coneLen, screenPY + 130);
+    dCtx.closePath();
+    dCtx.fill();
+  }
+
+  ctx.drawImage(darkCanvas, 0, 0);
+}
+
+function loop() {
+  update();
+  draw();
+  requestAnimationFrame(loop);
+}
+showMessage('Erkunde den Bunker, sammle Ressourcen und öffne den Metrotunnel.');
+loop();
+</script>
+</body>
+</html>
